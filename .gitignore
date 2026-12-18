@@ -1,0 +1,35 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Vercel local project state
+.vercel
+
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Node / Vite frontend build
+node_modules/
+frontend/dist/
+frontend/.vite/
+coverage/
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.log

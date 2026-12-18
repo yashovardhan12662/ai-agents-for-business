@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: resqgrid-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-resqgrid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resqgrid}
+      POSTGRES_DB: ${POSTGRES_DB:-resqgrid}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-resqgrid} -d ${POSTGRES_DB:-resqgrid}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: resqgrid-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    container_name: resqgrid-backend
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-resqgrid}:${POSTGRES_PASSWORD:-resqgrid}@postgres:5432/${POSTGRES_DB:-resqgrid}
+      SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-resqgrid}:${POSTGRES_PASSWORD:-resqgrid}@postgres:5432/${POSTGRES_DB:-resqgrid}
+      REDIS_URL: redis://redis:6379/0
+      USE_REDIS: "true"
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-64-char-random-secret}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-change-me-mcp-service-token}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      ENABLE_HYDERABAD_DEMO_SEED: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    container_name: resqgrid-mcp-standalone
+    command: ["python", "-m", "app.mcp.server", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-resqgrid}:${POSTGRES_PASSWORD:-resqgrid}@postgres:5432/${POSTGRES_DB:-resqgrid}
+      SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-resqgrid}:${POSTGRES_PASSWORD:-resqgrid}@postgres:5432/${POSTGRES_DB:-resqgrid}
+      REDIS_URL: redis://redis:6379/0
+      USE_REDIS: "true"
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-change-me-mcp-service-token}
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+    container_name: resqgrid-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
